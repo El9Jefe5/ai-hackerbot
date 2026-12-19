@@ -7,7 +7,8 @@ from app.core import scope
 from app.core.config import settings
 from app.core.db import get_db
 from app.core.queue import get_queue
-from app.core.security import current_user
+from app.core.ratelimit import rate_limit
+from app.core.security import current_user, require_role
 from app.models import Assessment, AuditLog, Finding, Report, Target, User
 from app.scanners.nmap import PROFILES
 
@@ -28,8 +29,8 @@ def _out(a: Assessment, findings: list[Finding] | None = None) -> dict:
     return d
 
 
-@router.post("", status_code=202)
-def create_assessment(body: AssessmentIn, user: User = Depends(current_user),
+@router.post("", status_code=202, dependencies=[Depends(rate_limit("assess", 20, 3600))])
+def create_assessment(body: AssessmentIn, user: User = Depends(require_role("analyst", "admin")),
                       db: Session = Depends(get_db), queue=Depends(get_queue)):
     if body.profile not in PROFILES:
         raise HTTPException(422, f"Unknown profile. Allowed: {sorted(PROFILES)}")
