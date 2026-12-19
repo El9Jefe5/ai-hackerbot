@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.core import scope
 from app.core.config import settings
 from app.core.db import get_db
-from app.core.security import current_user
+from app.core.security import current_user, require_role
 from app.models import AuditLog, Target, User
 
 router = APIRouter(prefix="/targets", tags=["targets"])
@@ -29,7 +29,7 @@ def _owned(db: Session, user: User, target_id: int) -> Target:
 
 
 @router.post("", status_code=201)
-def create_target(body: TargetIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def create_target(body: TargetIn, user: User = Depends(require_role("analyst", "admin")), db: Session = Depends(get_db)):
     try:
         kind = scope.classify(body.value)
     except scope.ScopeViolation as e:
@@ -49,7 +49,7 @@ def list_targets(user: User = Depends(current_user), db: Session = Depends(get_d
 
 
 @router.post("/{target_id}/verify")
-def verify_target(target_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def verify_target(target_id: int, user: User = Depends(require_role("analyst", "admin")), db: Session = Depends(get_db)):
     t = _owned(db, user, target_id)
     if scope._in_lab(t.value, t.kind, settings.lab_targets):
         t.verified = True  # we own the lab, so it is pre-authorized

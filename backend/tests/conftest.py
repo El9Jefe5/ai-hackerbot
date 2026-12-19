@@ -47,3 +47,9 @@ def login(client, email):
     client.post("/auth/register", json={"email": email, "password": PW})
     tok = client.post("/auth/login", json={"email": email, "password": PW}).json()["access_token"]
     return {"Authorization": f"Bearer {tok}"}
+
+
+@pytest.fixture(autouse=True)
+def _reset_rate_limits():
+    from app.core.ratelimit import limiter
+    limiter.reset()

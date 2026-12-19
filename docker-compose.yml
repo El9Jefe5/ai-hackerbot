@@ -24,6 +24,8 @@ services:
       REDIS_URL: "redis://redis:6379/0"
       JWT_SECRET: "${JWT_SECRET:?set JWT_SECRET in .env}"
       LAB_TARGETS: "juice-shop,172.28.0.0/24"
+      DEMO_MODE: "${DEMO_MODE:-false}"
+      TRUST_PROXY_HEADERS: "${TRUST_PROXY_HEADERS:-false}"
     ports: ["8000:8000"]
     depends_on:
       db: { condition: service_healthy }

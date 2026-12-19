@@ -22,6 +22,22 @@ def _now():
     return datetime.now(timezone.utc)
 
 
+def build_findings(assessment_id: int, ports: list[dict]) -> list[Finding]:
+    out = []
+    for p in ports:
+        detail = " ".join(x for x in (p["product"], p["version"]) if x)
+        if p["method"] == "inferred":
+            detail = (detail + " identified from HTTP response").strip()
+        elif not p["confirmed"]:
+            detail = (detail + " [service guessed from port number, unconfirmed]").strip()
+        out.append(Finding(
+            assessment_id=assessment_id, severity="info", host=p["host"], port=p["port"],
+            protocol=p["protocol"], service=p["service"], detail=detail,
+            title=f"Open port {p['port']}/{p['protocol']} ({p['service']})",
+        ))
+    return out
+
+
 def run_assessment(db: Session, assessment_id: int, runner=nmap.run, resolver=scope.default_resolver, notify=None) -> None:
     a = db.get(Assessment, assessment_id)
     if not a or a.status != "queued":
@@ -37,17 +53,7 @@ def run_assessment(db: Session, assessment_id: int, runner=nmap.run, resolver=sc
         xml = runner(a.profile, ips[0])  # the vetted IP, never the name (ADR-005)
         ports = nmap.parse_xml(xml)
         db.add(ScanResult(assessment_id=a.id, tool="nmap", raw=xml))
-        for p in ports:
-            detail = " ".join(x for x in (p["product"], p["version"]) if x)
-            if p["method"] == "inferred":
-                detail = (detail + " identified from HTTP response").strip()
-            elif not p["confirmed"]:
-                detail = (detail + " [service guessed from port number, unconfirmed]").strip()
-            db.add(Finding(
-                assessment_id=a.id, severity="info", host=p["host"], port=p["port"],
-                protocol=p["protocol"], service=p["service"], detail=detail,
-                title=f"Open port {p['port']}/{p['protocol']} ({p['service']})",
-            ))
+        db.add_all(build_findings(a.id, ports))
         db.add(AuditLog(user_id=owner_id, action="assessment.complete", detail=f"id={a.id} findings={len(ports)}"))
         db.commit()
     except scope.ScopeViolation as e:
